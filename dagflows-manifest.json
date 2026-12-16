@@ -39,6 +39,9 @@
           },
           "unsubscribe_url": {
             "type": "string"
+          },
+          "sheet_url": {
+            "type": "string"
           }
         },
         "required": [
@@ -123,6 +126,9 @@
                 },
                 "unsubscribe_url": {
                   "type": "string"
+                },
+                "sheet_url": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -172,15 +178,7 @@
             ]
           }
         }
-      },
-      "env": [
-        "SMTP_HOST",
-        "SMTP_PORT",
-        "SMTP_USER",
-        "SMTP_PASSWORD",
-        "SMTP_FROM",
-        "SMTP_USE_TLS"
-      ]
+      }
     },
     {
       "key": "load_sheet",
@@ -395,6 +393,37 @@
                       },
                       "unsubscribe_url": {
                         "type": "string"
+                      },
+                      "smtp_host": {
+                        "type": "string"
+                      },
+                      "smtp_port": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "format": "int64"
+                      },
+                      "smtp_user": {
+                        "type": "string"
+                      },
+                      "smtp_password": {
+                        "type": "string"
+                      },
+                      "smtp_from": {
+                        "type": "string"
+                      },
+                      "smtp_sender_name": {
+                        "type": "string"
+                      },
+                      "smtp_reply_to": {
+                        "type": "string"
+                      },
+                      "smtp_use_tls": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
                       }
                     }
                   },
@@ -415,6 +444,9 @@
                           "format": "int64"
                         },
                         "username": {
+                          "type": "string"
+                        },
+                        "password": {
                           "type": "string"
                         },
                         "password_env": {
@@ -464,10 +496,7 @@
             ]
           }
         }
-      },
-      "env": [
-        "SHEET_URL"
-      ]
+      }
     },
     {
       "key": "prepare_batch",
@@ -652,6 +681,37 @@
                         },
                         "unsubscribe_url": {
                           "type": "string"
+                        },
+                        "smtp_host": {
+                          "type": "string"
+                        },
+                        "smtp_port": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "format": "int64"
+                        },
+                        "smtp_user": {
+                          "type": "string"
+                        },
+                        "smtp_password": {
+                          "type": "string"
+                        },
+                        "smtp_from": {
+                          "type": "string"
+                        },
+                        "smtp_sender_name": {
+                          "type": "string"
+                        },
+                        "smtp_reply_to": {
+                          "type": "string"
+                        },
+                        "smtp_use_tls": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
                         }
                       }
                     },
@@ -672,6 +732,9 @@
                             "format": "int64"
                           },
                           "username": {
+                            "type": "string"
+                          },
+                          "password": {
                             "type": "string"
                           },
                           "password_env": {
@@ -823,6 +886,37 @@
                   },
                   "unsubscribe_url": {
                     "type": "string"
+                  },
+                  "smtp_host": {
+                    "type": "string"
+                  },
+                  "smtp_port": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  },
+                  "smtp_user": {
+                    "type": "string"
+                  },
+                  "smtp_password": {
+                    "type": "string"
+                  },
+                  "smtp_from": {
+                    "type": "string"
+                  },
+                  "smtp_sender_name": {
+                    "type": "string"
+                  },
+                  "smtp_reply_to": {
+                    "type": "string"
+                  },
+                  "smtp_use_tls": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
                   }
                 }
               },
@@ -864,6 +958,9 @@
                       "format": "int64"
                     },
                     "username": {
+                      "type": "string"
+                    },
+                    "password": {
                       "type": "string"
                     },
                     "password_env": {
@@ -994,31 +1091,7 @@
             ]
           }
         }
-      },
-      "env": [
-        "REDIS_URL",
-        "CAMPAIGN_STATE_FILE",
-        "SMTP_HOST",
-        "SMTP_FROM",
-        "SMTP_USER",
-        "SMTP_SENDERS_JSON",
-        "UNSUBSCRIBE_URL",
-        "SMTP_HOST_1",
-        "SMTP_HOST_2",
-        "SMTP_HOST_3",
-        "SMTP_HOST_4",
-        "SMTP_HOST_5",
-        "SMTP_USER_1",
-        "SMTP_USER_2",
-        "SMTP_USER_3",
-        "SMTP_USER_4",
-        "SMTP_USER_5",
-        "SMTP_FROM_1",
-        "SMTP_FROM_2",
-        "SMTP_FROM_3",
-        "SMTP_FROM_4",
-        "SMTP_FROM_5"
-      ]
+      }
     },
     {
       "key": "send_batch",
@@ -1134,6 +1207,37 @@
                     },
                     "unsubscribe_url": {
                       "type": "string"
+                    },
+                    "smtp_host": {
+                      "type": "string"
+                    },
+                    "smtp_port": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64"
+                    },
+                    "smtp_user": {
+                      "type": "string"
+                    },
+                    "smtp_password": {
+                      "type": "string"
+                    },
+                    "smtp_from": {
+                      "type": "string"
+                    },
+                    "smtp_sender_name": {
+                      "type": "string"
+                    },
+                    "smtp_reply_to": {
+                      "type": "string"
+                    },
+                    "smtp_use_tls": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
                     }
                   }
                 },
@@ -1175,6 +1279,9 @@
                         "format": "int64"
                       },
                       "username": {
+                        "type": "string"
+                      },
+                      "password": {
                         "type": "string"
                       },
                       "password_env": {
@@ -1488,49 +1595,7 @@
             ]
           }
         }
-      },
-      "env": [
-        "SMTP_HOST",
-        "SMTP_PORT",
-        "SMTP_USER",
-        "SMTP_PASSWORD",
-        "SMTP_FROM",
-        "SMTP_USE_TLS",
-        "SMTP_SENDERS_JSON",
-        "UNSUBSCRIBE_URL",
-        "REDIS_URL",
-        "CAMPAIGN_STATE_FILE",
-        "SMTP_HOST_1",
-        "SMTP_HOST_2",
-        "SMTP_HOST_3",
-        "SMTP_HOST_4",
-        "SMTP_HOST_5",
-        "SMTP_PORT_1",
-        "SMTP_PORT_2",
-        "SMTP_PORT_3",
-        "SMTP_PORT_4",
-        "SMTP_PORT_5",
-        "SMTP_USER_1",
-        "SMTP_USER_2",
-        "SMTP_USER_3",
-        "SMTP_USER_4",
-        "SMTP_USER_5",
-        "SMTP_PASSWORD_1",
-        "SMTP_PASSWORD_2",
-        "SMTP_PASSWORD_3",
-        "SMTP_PASSWORD_4",
-        "SMTP_PASSWORD_5",
-        "SMTP_FROM_1",
-        "SMTP_FROM_2",
-        "SMTP_FROM_3",
-        "SMTP_FROM_4",
-        "SMTP_FROM_5",
-        "SMTP_USE_TLS_1",
-        "SMTP_USE_TLS_2",
-        "SMTP_USE_TLS_3",
-        "SMTP_USE_TLS_4",
-        "SMTP_USE_TLS_5"
-      ]
+      }
     },
     {
       "key": "campaign_status",
@@ -1934,11 +1999,7 @@
             ]
           }
         }
-      },
-      "env": [
-        "REDIS_URL",
-        "CAMPAIGN_STATE_FILE"
-      ]
+      }
     }
   ]
 }

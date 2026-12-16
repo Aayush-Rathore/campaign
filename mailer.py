@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from email.message import EmailMessage
 from email.utils import formataddr, make_msgid, parseaddr
@@ -12,13 +13,16 @@ import os
 import re
 import smtplib
 import ssl
-from typing import Callable, TypeVar
+from typing import TypeVar
 
 from dagflows.failure import EXECUTION, PERMANENT, Fail
 import dns.exception
 import dns.resolver
 
-from sheets import SheetSenderRow
+from env_loader import load_env_once
+from sheets import CampaignSettings, SheetSenderRow
+
+load_env_once()
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _PLACEHOLDER_RE = re.compile(r"\{\{\s*([^{}]+?)\s*\}\}")
@@ -48,6 +52,7 @@ class EmailRequest:
     html: str = ""
     dry_run: bool | None = None
     unsubscribe_url: str = ""
+    sheet_url: str = ""
 
 
 @dataclass
@@ -71,7 +76,7 @@ class SenderAccount:
     host: str
     port: int = 587
     user: str = ""
-    password: str = ""
+    password: str = field(default="", repr=False)
     from_addr: str = ""
     sender_name: str = ""
     reply_to: str = ""
@@ -211,15 +216,39 @@ def _parse_bool_flag(raw: object, default: bool = True) -> bool:
     return str(raw).strip().lower() not in _FALSY_VALUES
 
 
+def _has_sheet_settings_smtp(sheet_settings: CampaignSettings | None) -> bool:
+    if sheet_settings is None:
+        return False
+    return bool(
+        sheet_settings.smtp_host
+        or sheet_settings.smtp_user
+        or sheet_settings.smtp_password
+    )
+
+
 def load_sender_pool(
     *,
-    sheet_senders: list[SheetSenderRow] = (),
+    sheet_senders: Sequence[SheetSenderRow] = (),
+    sheet_settings: CampaignSettings | None = None,
     explicit_from: str = "",
     is_dry_run: bool = False,
 ) -> list[SenderAccount]:
-    """Resolve SMTP sender pool from Senders sheet tab, SMTP_SENDERS_JSON, numbered vars, or default."""
+    """Resolve SMTP sender pool from sheet Senders/Credentials/Settings, env JSON, numbered vars, or default."""
     if sheet_senders:
-        return _pool_from_sheet(sheet_senders, explicit_from=explicit_from, is_dry_run=is_dry_run)
+        return _pool_from_sheet(
+            sheet_senders,
+            sheet_settings=sheet_settings,
+            explicit_from=explicit_from,
+            is_dry_run=is_dry_run,
+        )
+
+    if _has_sheet_settings_smtp(sheet_settings):
+        assert sheet_settings is not None
+        return _pool_from_settings(
+            sheet_settings,
+            explicit_from=explicit_from,
+            is_dry_run=is_dry_run,
+        )
 
     raw_json = os.environ.get("SMTP_SENDERS_JSON", "").strip()
     if raw_json:
@@ -234,8 +263,9 @@ def load_sender_pool(
     default_pw = _normalize_smtp_password(os.environ.get("SMTP_PASSWORD", ""), default_host)
     default_port = _parse_int_or_fail(os.environ.get("SMTP_PORT", "587"), "SMTP_PORT", 587, minimum=1)
     default_tls = _parse_bool_flag(os.environ.get("SMTP_USE_TLS", "true"), True)
+    sheet_from = sheet_settings.smtp_from if sheet_settings else ""
     from_addr = (
-        explicit_from or os.environ.get("SMTP_FROM", "") or default_user
+        explicit_from or sheet_from or os.environ.get("SMTP_FROM", "") or default_user
     ).strip() or ("noreply@example.com" if is_dry_run else "")
 
     return [
@@ -246,28 +276,47 @@ def load_sender_pool(
             user=default_user,
             password=default_pw,
             from_addr=from_addr,
+            sender_name=sheet_settings.smtp_sender_name if sheet_settings else "",
+            reply_to=sheet_settings.smtp_reply_to if sheet_settings else "",
             use_tls=default_tls,
         )
     ]
 
 
 def _pool_from_sheet(
-    rows: list[SheetSenderRow],
+    rows: Sequence[SheetSenderRow],
     *,
+    sheet_settings: CampaignSettings | None = None,
     explicit_from: str,
     is_dry_run: bool,
 ) -> list[SenderAccount]:
-    default_host = os.environ.get("SMTP_HOST", "").strip()
-    default_pw = os.environ.get("SMTP_PASSWORD", "")
+    default_host = (
+        (sheet_settings.smtp_host if sheet_settings else "")
+        or os.environ.get("SMTP_HOST", "").strip()
+    )
+    default_pw = (
+        (sheet_settings.smtp_password if sheet_settings else "")
+        or os.environ.get("SMTP_PASSWORD", "")
+    )
+    default_user = sheet_settings.smtp_user if sheet_settings else ""
+    default_from = sheet_settings.smtp_from if sheet_settings else ""
+    default_sender_name = sheet_settings.smtp_sender_name if sheet_settings else ""
+    default_reply_to = sheet_settings.smtp_reply_to if sheet_settings else ""
     pool: list[SenderAccount] = []
 
     for row in rows:
         if not row.enabled:
             continue
         host = row.host or default_host
-        password_raw = os.environ.get(row.password_env, "") if row.password_env else default_pw
+        user = row.username or default_user
+        if row.password:
+            password_raw = row.password
+        elif row.password_env:
+            password_raw = os.environ.get(row.password_env, "")
+        else:
+            password_raw = default_pw
         password = _normalize_smtp_password(password_raw, host)
-        from_addr = (row.from_addr or row.username or explicit_from).strip()
+        from_addr = (row.from_addr or user or explicit_from or default_from).strip()
         if is_dry_run and not from_addr:
             from_addr = "noreply@example.com"
         if not is_dry_run and (not host or not from_addr):
@@ -277,11 +326,11 @@ def _pool_from_sheet(
                 sender_id=row.sender_id,
                 host=host,
                 port=row.port,
-                user=row.username,
+                user=user,
                 password=password,
                 from_addr=from_addr,
-                sender_name=row.sender_name,
-                reply_to=row.reply_to,
+                sender_name=row.sender_name or default_sender_name,
+                reply_to=row.reply_to or default_reply_to,
                 use_tls=row.use_tls,
                 daily_limit=row.daily_limit,
                 per_minute_limit=row.per_minute_limit,
@@ -290,11 +339,60 @@ def _pool_from_sheet(
 
     if not pool:
         raise Fail(
-            "no valid enabled senders found in Senders tab",
+            "no valid enabled senders found in Senders/Credentials tab",
             category=PERMANENT,
             code="NO_CONFIGURED_SENDERS",
         )
     return pool
+
+
+def _pool_from_settings(
+    sheet_settings: CampaignSettings,
+    *,
+    explicit_from: str,
+    is_dry_run: bool,
+) -> list[SenderAccount]:
+    host = sheet_settings.smtp_host or os.environ.get("SMTP_HOST", "").strip()
+    port = (
+        sheet_settings.smtp_port
+        if sheet_settings.smtp_port is not None
+        else _parse_int_or_fail(os.environ.get("SMTP_PORT", "587"), "SMTP_PORT", 587, minimum=1)
+    )
+    user = sheet_settings.smtp_user or os.environ.get("SMTP_USER", "").strip()
+    raw_pw = sheet_settings.smtp_password or os.environ.get("SMTP_PASSWORD", "")
+    password = _normalize_smtp_password(raw_pw, host)
+    use_tls = (
+        sheet_settings.smtp_use_tls
+        if sheet_settings.smtp_use_tls is not None
+        else _parse_bool_flag(os.environ.get("SMTP_USE_TLS", "true"), True)
+    )
+    from_addr = (
+        explicit_from
+        or sheet_settings.smtp_from
+        or os.environ.get("SMTP_FROM", "")
+        or user
+    ).strip()
+    if is_dry_run and not from_addr:
+        from_addr = "noreply@example.com"
+    if not is_dry_run and (not host or not from_addr):
+        raise Fail(
+            "Settings SMTP credentials require host and from_addr/user",
+            category=PERMANENT,
+            code="INVALID_SMTP_CONFIG",
+        )
+    return [
+        SenderAccount(
+            sender_id="sheet-default",
+            host=host,
+            port=port,
+            user=user,
+            password=password,
+            from_addr=from_addr,
+            sender_name=sheet_settings.smtp_sender_name,
+            reply_to=sheet_settings.smtp_reply_to,
+            use_tls=use_tls,
+        )
+    ]
 
 
 def _pool_from_json(
@@ -416,8 +514,25 @@ def _pool_from_numbered_env(
     return pool
 
 
-def has_configured_smtp(sheet_senders: list[SheetSenderRow] = ()) -> bool:
+def has_configured_smtp(
+    sheet_senders: Sequence[SheetSenderRow] = (),
+    *,
+    sheet_settings: CampaignSettings | None = None,
+) -> bool:
     """Return True if at least one SMTP host or sender pool entry is configured."""
+    if any(
+        s.enabled
+        and (
+            s.host
+            or s.username
+            or s.password
+            or (sheet_settings is not None and bool(sheet_settings.smtp_host))
+        )
+        for s in sheet_senders
+    ):
+        return True
+    if _has_sheet_settings_smtp(sheet_settings):
+        return True
     if os.environ.get("SMTP_HOST", "").strip() or os.environ.get("SMTP_SENDERS_JSON", "").strip():
         return True
     if any(
@@ -426,16 +541,17 @@ def has_configured_smtp(sheet_senders: list[SheetSenderRow] = ()) -> bool:
         for idx in range(1, 6)
     ):
         return True
-    return any(s.enabled and s.host for s in sheet_senders)
+    return False
 
 
 def resolve_dry_run(
     requested: bool | None,
     *,
-    sheet_senders: list[SheetSenderRow] = (),
+    sheet_senders: Sequence[SheetSenderRow] = (),
+    sheet_settings: CampaignSettings | None = None,
 ) -> tuple[bool, bool]:
-    """Determine (is_dry_run, smtp_configured) from explicit flag and environment."""
-    configured = has_configured_smtp(sheet_senders)
+    """Determine (is_dry_run, smtp_configured) from explicit flag, sheet, and environment."""
+    configured = has_configured_smtp(sheet_senders, sheet_settings=sheet_settings)
     if requested is True:
         return True, configured
     if not configured:

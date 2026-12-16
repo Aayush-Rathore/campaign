@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 from dagflows.failure import EXECUTION, PERMANENT, Fail
 from dagflows.runtime import Ctx
 
+from sheets import CampaignSettings, SheetSenderRow
 from workflow import EmailRequest, send_email
 
 
@@ -152,6 +153,43 @@ class SendEmailTests(unittest.TestCase):
 
         self.assertEqual(raised.exception.category, EXECUTION)
         self.assertEqual(raised.exception.code, "SMTP_DELIVERY_FAILED")
+
+    def test_send_email_extracts_credentials_from_sheet_url_env(self) -> None:
+        client = MagicMock()
+        smtp_cls = MagicMock()
+        smtp_cls.return_value.__enter__.return_value = client
+
+        sender_row = SheetSenderRow(
+            sender_id="sheet-1",
+            host="smtp.gmail.com",
+            port=587,
+            username="sheet@gmail.com",
+            password="abcd efgh ijkl mnop",
+            from_addr="sheet@gmail.com",
+            sender_name="Sheet Mailer",
+            reply_to="reply@sheet.example",
+        )
+        env = {"SHEET_URL": "https://docs.google.com/spreadsheets/d/e/ABC/pubhtml"}
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch(
+                "workflow.load_sheet_credentials",
+                return_value=([sender_row], CampaignSettings()),
+            ) as mock_creds,
+            patch("mailer.smtplib.SMTP", smtp_cls),
+        ):
+            result = send_email(
+                self.ctx,
+                EmailRequest(to="bob@example.com", subject="From Sheet", body="Hi"),
+            )
+
+        mock_creds.assert_called_once_with("https://docs.google.com/spreadsheets/d/e/ABC/pubhtml")
+        self.assertEqual(result.status, "sent")
+        self.assertEqual(result.sender_id, "sheet-1")
+        self.assertEqual(result.from_addr, "Sheet Mailer <sheet@gmail.com>")
+        client.login.assert_called_once_with("sheet@gmail.com", "abcdefghijklmnop")
+        sent_msg = client.send_message.call_args.args[0]
+        self.assertEqual(sent_msg["Reply-To"], "reply@sheet.example")
 
 
 if __name__ == "__main__":

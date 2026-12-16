@@ -11,6 +11,10 @@ from typing import Any, Protocol
 from dagflows.failure import EXECUTION, Fail
 import redis
 
+from env_loader import load_env_once
+
+load_env_once()
+
 DEFAULT_STATE_FILE = ".dagflows-state/campaign_state.json"
 
 

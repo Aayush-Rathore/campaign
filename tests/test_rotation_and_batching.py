@@ -181,14 +181,75 @@ class SheetSendersAndSettingsTests(unittest.TestCase):
                 "Setting,Value,Description\r\nBatch Size,10,\r\n"
             ),
             "https://docs.google.com/spreadsheets/d/e/XYZ/pub?gid=4&single=true&output=csv": (
-                "Sender ID,Host,Port,Username,Password Env,Enabled\r\n"
-                "s1,smtp.gmail.com,587,s1@gmail.com,SMTP_PASSWORD_1,TRUE\r\n"
+                "Sender ID,Host,Port,Username,App Password,Enabled\r\n"
+                "s1,smtp.gmail.com,587,s1@gmail.com,abcd efgh ijkl mnop,TRUE\r\n"
             ),
         }
         with patch("sheets.fetch_text", side_effect=lambda u: urls[u]):
             sheet = load_published_sheet("https://docs.google.com/spreadsheets/d/e/XYZ/pubhtml")
         self.assertEqual(len(sheet.senders), 1)
         self.assertEqual(sheet.senders[0].sender_id, "s1")
+        self.assertEqual(sheet.senders[0].password, "abcd efgh ijkl mnop")
+        self.assertNotIn("abcd efgh ijkl mnop", repr(sheet.senders[0]))
+
+    def test_extracts_credentials_from_credentials_tab_and_settings_fallback(self) -> None:
+        pubhtml_kv = """
+        items.push({name: "Campaign", gid: "1"});
+        items.push({name: "Contacts", gid: "2"});
+        items.push({name: "Settings", gid: "3"});
+        items.push({name: "Mail Credentials", gid: "4"});
+        """
+        urls_kv = {
+            "https://docs.google.com/spreadsheets/d/e/CRED/pubhtml": pubhtml_kv,
+            "https://docs.google.com/spreadsheets/d/e/CRED/pub?gid=1&single=true&output=csv": (
+                "Campaign ID,Campaign Name,Subject,HTML Body,Text Body,Sender Name,Reply To\r\n"
+                "C1,Test,Hi {{Full Name}},,Hello,,\r\n"
+            ),
+            "https://docs.google.com/spreadsheets/d/e/CRED/pub?gid=2&single=true&output=csv": (
+                "S.No.,Full Name,Email,Already Sent,Remark\r\n1,A,a@gmail.com,FALSE,\r\n"
+            ),
+            "https://docs.google.com/spreadsheets/d/e/CRED/pub?gid=3&single=true&output=csv": (
+                "Setting,Value,Description\r\nBatch Size,10,\r\n"
+            ),
+            "https://docs.google.com/spreadsheets/d/e/CRED/pub?gid=4&single=true&output=csv": (
+                "Field,Value\r\n"
+                "SMTP Host,smtp.gmail.com\r\n"
+                "SMTP Port,465\r\n"
+                "Username,cred@gmail.com\r\n"
+                "App Password,qrst uvwx yzab cdef\r\n"
+                "From Email,cred@gmail.com\r\n"
+                "Sender Name,Cred Team\r\n"
+            ),
+        }
+        with patch("sheets.fetch_text", side_effect=lambda u: urls_kv[u]):
+            sheet = load_published_sheet("https://docs.google.com/spreadsheets/d/e/CRED/pubhtml")
+        self.assertEqual(len(sheet.senders), 1)
+        self.assertEqual(sheet.senders[0].host, "smtp.gmail.com")
+        self.assertEqual(sheet.senders[0].port, 465)
+        self.assertEqual(sheet.senders[0].username, "cred@gmail.com")
+        with patch.dict(os.environ, {}, clear=True):
+            pool = load_sender_pool(sheet_senders=sheet.senders, sheet_settings=sheet.settings)
+        self.assertEqual(pool[0].password, "qrstuvwxyzabcdef")
+
+        # Settings-only SMTP fallback without Senders or Credentials tab
+        settings = parse_settings(
+            [
+                {"Setting": "Batch Size", "Value": "5"},
+                {"Setting": "SMTP Host", "Value": "smtp.gmail.com"},
+                {"Setting": "SMTP Port", "Value": "587"},
+                {"Setting": "SMTP User", "Value": "set@gmail.com"},
+                {"Setting": "App Password", "Value": "abcd efgh ijkl mnop"},
+                {"Setting": "SMTP From", "Value": "set@gmail.com"},
+                {"Setting": "SMTP Use TLS", "Value": "TRUE"},
+            ]
+        )
+        with patch.dict(os.environ, {}, clear=True):
+            s_pool = load_sender_pool(sheet_settings=settings)
+        self.assertEqual(len(s_pool), 1)
+        self.assertEqual(s_pool[0].sender_id, "sheet-default")
+        self.assertEqual(s_pool[0].host, "smtp.gmail.com")
+        self.assertEqual(s_pool[0].user, "set@gmail.com")
+        self.assertEqual(s_pool[0].password, "abcdefghijklmnop")
 
     def test_load_sender_pool_variants_and_gmail_pw_normalization(self) -> None:
         with patch.dict(
@@ -500,6 +561,53 @@ class RotationalBatchWorkflowTests(unittest.TestCase):
 
         self.assertEqual([r.to for r in prep.batch], ["ok@gmail.com"])
         self.assertEqual(prep.skipped[0].reason, "invalid_domain_mx")
+
+    def test_live_campaign_uses_sheet_senders_credentials_without_smtp_env(self) -> None:
+        contacts = [ContactRow(2, "1", "U1", "u1@gmail.com", False)]
+        sheet = SheetData(
+            sheet_url="https://docs.google.com/spreadsheets/d/e/ABC/pubhtml",
+            campaign=self.campaign,
+            contacts=contacts,
+            settings=CampaignSettings(
+                batch_size=5,
+                sub_batch_size=5,
+                batch_pause_secs=0.0,
+                delay_between_emails_secs=0.0,
+                rate_limit_per_min=0,
+                validate_mx=False,
+            ),
+            senders=[
+                SheetSenderRow(
+                    sender_id="sheet-gmail-1",
+                    host="smtp.gmail.com",
+                    port=587,
+                    username="sender@gmail.com",
+                    password="abcd efgh ijkl mnop",
+                    from_addr="sender@gmail.com",
+                    sender_name="Sheet Sender",
+                )
+            ],
+        )
+
+        client = MagicMock()
+        smtp_cls = MagicMock()
+        smtp_cls.return_value.__enter__.return_value = client
+
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {"CAMPAIGN_STATE_FILE": str(Path(tmp) / "state.json")}
+            with patch.dict(os.environ, env, clear=True), patch("mailer.smtplib.SMTP", smtp_cls):
+                prep = prepare_batch(
+                    self.ctx,
+                    LoadedSheetOutput(request=CampaignRunRequest(), sheet=sheet),
+                )
+                self.assertFalse(prep.dry_run)
+                out = send_batch(self.ctx, prep)
+
+        self.assertEqual(out.sent_count, 1)
+        self.assertEqual(out.deliveries[0].sender_id, "sheet-gmail-1")
+        self.assertEqual(out.deliveries[0].from_addr, "Sheet Sender <sender@gmail.com>")
+        client.login.assert_called_once_with("sender@gmail.com", "abcdefghijklmnop")
+        client.send_message.assert_called_once()
 
 
 if __name__ == "__main__":

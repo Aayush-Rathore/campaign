@@ -9,7 +9,7 @@ Standalone single-email node:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 import os
 import time
@@ -19,12 +19,14 @@ from dagflows.authoring import Execution, Retry, Workflow
 from dagflows.failure import Fail, PERMANENT
 from dagflows.runtime import Ctx
 
+from env_loader import load_env_once
 from mailer import (
     EmailRequest,
     SendEmailResult,
     SenderAccount,
     check_domain_mx,
     format_sender_from,
+    has_configured_smtp,
     interleave_by_domain,
     is_valid_email,
     load_sender_pool,
@@ -40,42 +42,13 @@ from sheets import (
     SheetData,
     SheetSenderRow,
     load_published_sheet,
+    load_sheet_credentials,
 )
 from store import open_store, utc_day
 
+load_env_once()
+
 wf = Workflow("mail-campaign")
-
-_PREPARE_ENV = [
-    "REDIS_URL",
-    "CAMPAIGN_STATE_FILE",
-    "SMTP_HOST",
-    "SMTP_FROM",
-    "SMTP_USER",
-    "SMTP_SENDERS_JSON",
-    "UNSUBSCRIBE_URL",
-    *(f"SMTP_HOST_{i}" for i in range(1, 6)),
-    *(f"SMTP_USER_{i}" for i in range(1, 6)),
-    *(f"SMTP_FROM_{i}" for i in range(1, 6)),
-]
-
-_SEND_BATCH_ENV = [
-    "SMTP_HOST",
-    "SMTP_PORT",
-    "SMTP_USER",
-    "SMTP_PASSWORD",
-    "SMTP_FROM",
-    "SMTP_USE_TLS",
-    "SMTP_SENDERS_JSON",
-    "UNSUBSCRIBE_URL",
-    "REDIS_URL",
-    "CAMPAIGN_STATE_FILE",
-    *(f"SMTP_HOST_{i}" for i in range(1, 6)),
-    *(f"SMTP_PORT_{i}" for i in range(1, 6)),
-    *(f"SMTP_USER_{i}" for i in range(1, 6)),
-    *(f"SMTP_PASSWORD_{i}" for i in range(1, 6)),
-    *(f"SMTP_FROM_{i}" for i in range(1, 6)),
-    *(f"SMTP_USE_TLS_{i}" for i in range(1, 6)),
-]
 
 
 @dataclass
@@ -468,15 +441,47 @@ def _record_recipient_failure(
     depends=[email_requested],
     retry=Retry(max_attempts=1),
     execution=Execution(timeout_secs=30),
-    env=["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM", "SMTP_USE_TLS"],
 )
 def send_email(ctx: Ctx, email: EmailRequest) -> SendEmailResult:
-    """Validate and send a single email via SMTP, or log a dry-run when unconfigured."""
-    is_dry_run, smtp_configured = resolve_dry_run(email.dry_run)
+    """Validate and send a single email via SMTP, extracting credentials from Sheet or env."""
+    sheet_senders: list[SheetSenderRow] = []
+    sheet_settings: CampaignSettings | None = None
+    explicit_sheet_url = email.sheet_url.strip()
+    env_sheet_url = os.environ.get("SHEET_URL", "").strip()
+
+    if explicit_sheet_url or (not has_configured_smtp() and env_sheet_url):
+        sheet_senders, sheet_settings = load_sheet_credentials(
+            explicit_sheet_url or env_sheet_url
+        )
+
+    is_dry_run, smtp_configured = resolve_dry_run(
+        email.dry_run,
+        sheet_senders=sheet_senders,
+        sheet_settings=sheet_settings,
+    )
     if is_dry_run and not smtp_configured:
         ctx.log.warning("SMTP_HOST is not set; running send_email in dry-run mode")
 
-    from_addr = resolve_from_addr(email.from_addr, is_dry_run=is_dry_run)
+    sender: SenderAccount | None = None
+    if sheet_senders or (
+        sheet_settings is not None
+        and has_configured_smtp(sheet_senders, sheet_settings=sheet_settings)
+    ):
+        pool = load_sender_pool(
+            sheet_senders=sheet_senders,
+            sheet_settings=sheet_settings,
+            explicit_from=email.from_addr,
+            is_dry_run=is_dry_run,
+        )
+        sender = pool[0]
+        raw_from = (email.from_addr or sender.from_addr).strip()
+        if not raw_from and is_dry_run:
+            raw_from = "noreply@example.com"
+        from_addr = format_sender_from(raw_from, sender.sender_name)
+        if not email.reply_to and sender.reply_to:
+            email = replace(email, reply_to=sender.reply_to)
+    else:
+        from_addr = resolve_from_addr(email.from_addr, is_dry_run=is_dry_run)
 
     if ctx.trigger is not None:
         ctx.log.info(
@@ -485,7 +490,7 @@ def send_email(ctx: Ctx, email: EmailRequest) -> SendEmailResult:
             ctx.trigger.replay,
         )
 
-    result = send_single_email(email, is_dry_run=is_dry_run, from_addr=from_addr)
+    result = send_single_email(email, is_dry_run=is_dry_run, from_addr=from_addr, sender=sender)
     ctx.log.info(
         "%s email to=%s from=%s subject=%r message_id=%s",
         result.status,
@@ -501,10 +506,9 @@ def send_email(ctx: Ctx, email: EmailRequest) -> SendEmailResult:
     depends=[campaign_triggered],
     retry=Retry(max_attempts=3, initial_backoff_ms=2000, max_backoff_ms=15000),
     execution=Execution(timeout_secs=30),
-    env=["SHEET_URL"],
 )
 def load_sheet(ctx: Ctx, request: CampaignRunRequest) -> LoadedSheetOutput:
-    """Fetch Campaign, Contacts, Settings, and optional Senders tabs from the Google Sheet."""
+    """Fetch Campaign, Contacts, Settings, and optional Senders/Credentials tabs from the Google Sheet."""
     sheet_url = request.sheet_url.strip() or os.environ.get("SHEET_URL", "").strip()
     sheet = load_published_sheet(sheet_url, campaign_id=request.campaign_id)
     ctx.log.info(
@@ -521,7 +525,6 @@ def load_sheet(ctx: Ctx, request: CampaignRunRequest) -> LoadedSheetOutput:
     depends=[load_sheet],
     retry=Retry(max_attempts=2, initial_backoff_ms=1000, max_backoff_ms=10000),
     execution=Execution(timeout_secs=30),
-    env=_PREPARE_ENV,
 )
 def prepare_batch(ctx: Ctx, loaded: LoadedSheetOutput) -> PreparedBatch:
     """Filter contacts, verify MX/suppression, interleave domains, and slice into micro-batches."""
@@ -530,7 +533,11 @@ def prepare_batch(ctx: Ctx, loaded: LoadedSheetOutput) -> PreparedBatch:
     campaign = sheet.campaign
     settings = sheet.settings
 
-    is_dry_run, smtp_configured = resolve_dry_run(request.dry_run, sheet_senders=sheet.senders)
+    is_dry_run, smtp_configured = resolve_dry_run(
+        request.dry_run,
+        sheet_senders=sheet.senders,
+        sheet_settings=settings,
+    )
     if is_dry_run and not smtp_configured:
         ctx.log.warning("SMTP_HOST / sender pool is not set; preparing campaign in dry-run mode")
 
@@ -541,9 +548,10 @@ def prepare_batch(ctx: Ctx, loaded: LoadedSheetOutput) -> PreparedBatch:
             code="INVALID_BATCH_LIMIT",
         )
 
-    # Validate sender configuration shape early without copying passwords into the envelope.
+    # Validate sender configuration shape early.
     load_sender_pool(
         sheet_senders=sheet.senders,
+        sheet_settings=settings,
         explicit_from=request.from_addr,
         is_dry_run=is_dry_run,
     )
@@ -616,7 +624,6 @@ def prepare_batch(ctx: Ctx, loaded: LoadedSheetOutput) -> PreparedBatch:
     depends=[prepare_batch],
     retry=Retry(max_attempts=1),
     execution=Execution(timeout_secs=900),
-    env=_SEND_BATCH_ENV,
 )
 def send_batch(ctx: Ctx, prepared: PreparedBatch) -> SendBatchOutput:
     """Deliver micro-batches using rotational senders, pacing, failover, and bounce protection."""
@@ -625,6 +632,7 @@ def send_batch(ctx: Ctx, prepared: PreparedBatch) -> SendBatchOutput:
     settings = prepared.settings
     pool = load_sender_pool(
         sheet_senders=prepared.sheet_senders,
+        sheet_settings=settings,
         explicit_from=prepared.explicit_from,
         is_dry_run=prepared.dry_run,
     )
@@ -708,9 +716,9 @@ def send_batch(ctx: Ctx, prepared: PreparedBatch) -> SendBatchOutput:
 
             active_from = format_sender_from(
                 chosen.from_addr or prepared.explicit_from or "noreply@example.com",
-                chosen.sender_name or prepared.campaign.sender_name,
+                chosen.sender_name or prepared.campaign.sender_name or settings.smtp_sender_name,
             )
-            active_reply_to = chosen.reply_to or item.reply_to
+            active_reply_to = chosen.reply_to or item.reply_to or settings.smtp_reply_to
             email_req = EmailRequest(
                 to=item.to,
                 subject=item.subject,
@@ -915,7 +923,6 @@ def send_batch(ctx: Ctx, prepared: PreparedBatch) -> SendBatchOutput:
     depends=[send_batch],
     retry=Retry(max_attempts=2, initial_backoff_ms=1000, max_backoff_ms=5000),
     execution=Execution(timeout_secs=30),
-    env=["REDIS_URL", "CAMPAIGN_STATE_FILE"],
 )
 def campaign_status(ctx: Ctx, batch_result: SendBatchOutput) -> CampaignStatusReport:
     """Aggregate cumulative Redis/local state, suppression count, and sender rotation metrics."""

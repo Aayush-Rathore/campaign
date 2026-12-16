@@ -11,3 +11,7 @@ wheels/
 
 # Local dagflows dev state fallback
 .dagflows-state/
+
+# Local environment variables
+.env
+.env.local

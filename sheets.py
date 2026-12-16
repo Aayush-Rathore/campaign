@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import csv
 from dataclasses import dataclass, field
 import io
@@ -45,12 +46,13 @@ class ContactRow:
 
 @dataclass
 class SheetSenderRow:
-    """Optional rotational SMTP sender metadata from the Senders tab (no raw passwords)."""
+    """Rotational SMTP sender metadata and optional credentials from the sheet."""
 
     sender_id: str
     host: str = ""
     port: int = 587
     username: str = ""
+    password: str = field(default="", repr=False)
     password_env: str = ""
     from_addr: str = ""
     sender_name: str = ""
@@ -63,7 +65,7 @@ class SheetSenderRow:
 
 @dataclass
 class CampaignSettings:
-    """Typed operational settings from the Settings tab."""
+    """Typed operational settings and optional SMTP defaults from the Settings tab."""
 
     batch_size: int = 10
     sub_batch_size: int = 5
@@ -80,6 +82,14 @@ class CampaignSettings:
     bounce_min_samples: int = 5
     rotation_strategy: str = "round_robin"
     unsubscribe_url: str = ""
+    smtp_host: str = ""
+    smtp_port: int | None = None
+    smtp_user: str = ""
+    smtp_password: str = field(default="", repr=False)
+    smtp_from: str = ""
+    smtp_sender_name: str = ""
+    smtp_reply_to: str = ""
+    smtp_use_tls: bool | None = None
 
 
 @dataclass
@@ -313,13 +323,55 @@ def parse_contacts(rows: list[dict[str, str]]) -> list[ContactRow]:
     return contacts
 
 
+def _normalize_key(raw: str) -> str:
+    return re.sub(r"[\s_-]+", " ", raw.strip().lower())
+
+
+def _normalize_row(row: dict[str, str]) -> dict[str, str]:
+    normalized: dict[str, str] = {}
+    for key, value in row.items():
+        norm = _normalize_key(key)
+        if norm and (norm not in normalized or not normalized[norm]):
+            normalized[norm] = value.strip()
+    return normalized
+
+
+def _first_non_empty(mapping: dict[str, str], *keys: str) -> str:
+    for key in keys:
+        val = mapping.get(key, "").strip()
+        if val:
+            return val
+    return ""
+
+
+def _parse_kv_map(rows: list[dict[str, str]]) -> dict[str, str]:
+    by_key: dict[str, str] = {}
+    for row in rows:
+        nrow = _normalize_row(row)
+        raw_key = _first_non_empty(
+            nrow, "setting", "key", "field", "name", "property", "parameter"
+        )
+        if not raw_key:
+            continue
+        by_key[_normalize_key(raw_key)] = _first_non_empty(nrow, "value", "val")
+    return by_key
+
+
+def _resolve_tab_name(tabs: dict[str, str], *candidates: str) -> str | None:
+    for candidate in candidates:
+        if candidate in tabs:
+            return candidate
+    by_norm = {_normalize_key(name): name for name in tabs}
+    for candidate in candidates:
+        matched = by_norm.get(_normalize_key(candidate))
+        if matched is not None:
+            return matched
+    return None
+
+
 def parse_settings(rows: list[dict[str, str]]) -> CampaignSettings:
     """Parse Settings tab key-value rows into CampaignSettings."""
-    by_key = {
-        row["Setting"].strip().lower(): row.get("Value", "").strip()
-        for row in rows
-        if row.get("Setting", "").strip()
-    }
+    by_key = _parse_kv_map(rows)
 
     settings = CampaignSettings()
     if "batch size" in by_key:
@@ -371,54 +423,211 @@ def parse_settings(rows: list[dict[str, str]]) -> CampaignSettings:
             "unsubscribe url", by_key.get("list unsubscribe", "")
         ).strip()
 
+    settings.smtp_host = _first_non_empty(
+        by_key, "smtp host", "mail host", "email host", "smtp server"
+    )
+    raw_smtp_port = _first_non_empty(by_key, "smtp port", "mail port", "email port")
+    if raw_smtp_port:
+        settings.smtp_port = _parse_int(raw_smtp_port, "SMTP Port", minimum=1, maximum=65535)
+    settings.smtp_user = _first_non_empty(
+        by_key,
+        "smtp user",
+        "smtp username",
+        "mail user",
+        "mail username",
+        "email user",
+        "email username",
+    )
+    settings.smtp_password = _first_non_empty(
+        by_key,
+        "smtp password",
+        "smtp pass",
+        "smtp app password",
+        "app password",
+        "mail password",
+        "email password",
+    )
+    settings.smtp_from = _first_non_empty(
+        by_key, "smtp from", "from email", "from address", "mail from", "sender email"
+    )
+    settings.smtp_sender_name = _first_non_empty(
+        by_key, "sender name", "from name", "smtp sender name"
+    )
+    settings.smtp_reply_to = _first_non_empty(by_key, "reply to", "smtp reply to")
+    raw_smtp_tls = _first_non_empty(by_key, "smtp use tls", "use tls", "smtp tls", "use ssl")
+    if raw_smtp_tls:
+        settings.smtp_use_tls = _parse_bool(raw_smtp_tls, "SMTP Use TLS")
+
     return settings
 
 
+_SENDER_ID_KEYS = ("sender id", "id", "account id")
+_HOST_KEYS = ("host", "smtp host", "mail host", "email host", "smtp server", "server")
+_PORT_KEYS = ("port", "smtp port", "mail port", "email port")
+_USER_KEYS = (
+    "username",
+    "user",
+    "smtp user",
+    "smtp username",
+    "mail user",
+    "mail username",
+    "email user",
+    "email username",
+    "login",
+    "account",
+    "email",
+)
+_PASSWORD_KEYS = (
+    "password",
+    "app password",
+    "smtp password",
+    "smtp app password",
+    "mail password",
+    "email password",
+    "smtp pass",
+    "pass",
+    "secret",
+)
+_PASSWORD_ENV_KEYS = ("password env", "password var", "secret env")
+_FROM_KEYS = (
+    "from email",
+    "from",
+    "from address",
+    "smtp from",
+    "mail from",
+    "sender email",
+    "email",
+)
+_SENDER_NAME_KEYS = ("sender name", "from name", "smtp sender name", "display name")
+_REPLY_TO_KEYS = ("reply to", "smtp reply to")
+_TLS_KEYS = ("use tls", "smtp use tls", "tls", "smtp tls", "use ssl", "ssl")
+
+
+def _sender_from_mapping(
+    mapping: dict[str, str],
+    *,
+    default_sender_id: str,
+    tab_name: str,
+    row_suffix: str = "",
+) -> SheetSenderRow | None:
+    """Build a SheetSenderRow from normalized column or key-value headers."""
+    sender_id = _first_non_empty(mapping, *_SENDER_ID_KEYS)
+    host = _first_non_empty(mapping, *_HOST_KEYS)
+    username = _first_non_empty(mapping, *_USER_KEYS)
+    password = _first_non_empty(mapping, *_PASSWORD_KEYS)
+    password_env = _first_non_empty(mapping, *_PASSWORD_ENV_KEYS)
+    from_addr = _first_non_empty(mapping, *_FROM_KEYS)
+    if not any((sender_id, host, username, password, password_env, from_addr)):
+        return None
+
+    port_raw = _first_non_empty(mapping, *_PORT_KEYS) or "587"
+    daily_raw = _first_non_empty(mapping, "daily limit", "daily quota") or "0"
+    per_min_raw = _first_non_empty(mapping, "per minute limit", "rate limit", "per min limit") or "0"
+    enabled_raw = _first_non_empty(mapping, "enabled", "active") or "TRUE"
+    tls_raw = _first_non_empty(mapping, *_TLS_KEYS) or "TRUE"
+
+    return SheetSenderRow(
+        sender_id=sender_id or default_sender_id,
+        host=host,
+        port=_parse_int(port_raw, f"{tab_name}!Port{row_suffix}", minimum=1, maximum=65535),
+        username=username,
+        password=password,
+        password_env=password_env,
+        from_addr=from_addr or username,
+        sender_name=_first_non_empty(mapping, *_SENDER_NAME_KEYS),
+        reply_to=_first_non_empty(mapping, *_REPLY_TO_KEYS),
+        use_tls=_parse_bool(tls_raw, f"{tab_name}!Use TLS{row_suffix}"),
+        daily_limit=_parse_int(daily_raw, f"{tab_name}!Daily Limit{row_suffix}", minimum=0),
+        per_minute_limit=_parse_int(
+            per_min_raw, f"{tab_name}!Per Minute Limit{row_suffix}", minimum=0
+        ),
+        enabled=_parse_bool(enabled_raw, f"{tab_name}!Enabled{row_suffix}"),
+    )
+
+
 def parse_senders(rows: list[dict[str, str]]) -> list[SheetSenderRow]:
-    """Parse optional Senders tab rows (credentials are referenced by env var name only)."""
+    """Parse Senders/Credentials tab rows including direct or env-referenced passwords."""
     senders: list[SheetSenderRow] = []
     for idx, row in enumerate(rows, start=2):
-        username = row.get("Username", "").strip()
-        from_addr = row.get("From Email", "").strip()
-        sender_id = row.get("Sender ID", "").strip()
-        if not sender_id and not username and not from_addr:
-            continue
-
-        port_raw = row.get("Port", "").strip() or "587"
-        daily_raw = row.get("Daily Limit", "").strip() or "0"
-        per_min_raw = row.get("Per Minute Limit", "").strip() or "0"
-        enabled_raw = row.get("Enabled", "").strip() or "TRUE"
-        tls_raw = row.get("Use TLS", "").strip() or "TRUE"
-
-        senders.append(
-            SheetSenderRow(
-                sender_id=sender_id or f"sheet-sender-{idx - 1}",
-                host=row.get("Host", "").strip(),
-                port=_parse_int(port_raw, f"Senders!Port (row {idx})", minimum=1, maximum=65535),
-                username=username,
-                password_env=row.get("Password Env", "").strip(),
-                from_addr=from_addr or username,
-                sender_name=row.get("Sender Name", "").strip(),
-                reply_to=row.get("Reply To", "").strip(),
-                use_tls=_parse_bool(tls_raw, f"Senders!Use TLS (row {idx})"),
-                daily_limit=_parse_int(daily_raw, f"Senders!Daily Limit (row {idx})", minimum=0),
-                per_minute_limit=_parse_int(
-                    per_min_raw, f"Senders!Per Minute Limit (row {idx})", minimum=0
-                ),
-                enabled=_parse_bool(enabled_raw, f"Senders!Enabled (row {idx})"),
-            )
+        sender = _sender_from_mapping(
+            _normalize_row(row),
+            default_sender_id=f"sheet-sender-{idx - 1}",
+            tab_name="Senders",
+            row_suffix=f" (row {idx})",
         )
+        if sender is not None:
+            senders.append(sender)
     return senders
 
 
+def _parse_credentials_tab(rows: list[dict[str, str]]) -> list[SheetSenderRow]:
+    """Parse an optional Credentials/SMTP tab formatted as key-value or tabular sender rows."""
+    if not rows:
+        return []
+    headers = {_normalize_key(k) for k in rows[0]}
+    is_kv = bool(headers & {"value", "val"}) and bool(
+        headers & {"setting", "key", "field", "name", "property", "parameter"}
+    )
+    if not is_kv:
+        return parse_senders(rows)
+
+    sender = _sender_from_mapping(
+        _parse_kv_map(rows),
+        default_sender_id="sheet-credentials",
+        tab_name="Credentials",
+    )
+    return [sender] if sender is not None else []
+
+
+_CREDENTIAL_TAB_CANDIDATES = (
+    "Credentials",
+    "Mail Credentials",
+    "SMTP Credentials",
+    "Email Credentials",
+    "SMTP",
+    "Mail",
+    "Mail Config",
+    "SMTP Config",
+)
+
+
+def _extract_senders(tabs: dict[str, str], fetch_tab: Callable[[str], list[dict[str, str]]]) -> list[SheetSenderRow]:
+    senders_tab = _resolve_tab_name(tabs, "Senders", "Sender")
+    senders = parse_senders(fetch_tab(senders_tab)) if senders_tab else []
+    if senders:
+        return senders
+    cred_tab = _resolve_tab_name(tabs, *_CREDENTIAL_TAB_CANDIDATES)
+    if cred_tab:
+        return _parse_credentials_tab(fetch_tab(cred_tab))
+    return []
+
+
+def load_sheet_credentials(sheet_url: str) -> tuple[list[SheetSenderRow], CampaignSettings]:
+    """Fetch only mail credentials and SMTP settings from Senders/Credentials/Settings tabs."""
+    pubhtml_url, pub_base_url = normalize_pubhtml_url(sheet_url)
+    pubhtml = fetch_text(pubhtml_url)
+    tabs = extract_tab_gids(pubhtml)
+
+    def fetch_tab(tab_name: str) -> list[dict[str, str]]:
+        gid = tabs[tab_name]
+        csv_url = f"{pub_base_url}?gid={gid}&single=true&output=csv"
+        return parse_csv_rows(fetch_text(csv_url))
+
+    settings_tab = _resolve_tab_name(tabs, "Settings")
+    settings = parse_settings(fetch_tab(settings_tab)) if settings_tab else CampaignSettings()
+    senders = _extract_senders(tabs, fetch_tab)
+    return senders, settings
+
+
 def load_published_sheet(sheet_url: str, *, campaign_id: str = "") -> SheetData:
-    """Fetch and parse Campaign, Contacts, Settings, and optional Senders tabs."""
+    """Fetch and parse Campaign, Contacts, Settings, and optional Senders/Credentials tabs."""
     pubhtml_url, pub_base_url = normalize_pubhtml_url(sheet_url)
     pubhtml = fetch_text(pubhtml_url)
     tabs = extract_tab_gids(pubhtml)
 
     required_tabs = ("Campaign", "Contacts", "Settings")
-    missing = [name for name in required_tabs if name not in tabs]
+    resolved_required = {name: _resolve_tab_name(tabs, name) for name in required_tabs}
+    missing = [name for name, resolved in resolved_required.items() if resolved is None]
     if missing:
         raise Fail(
             f"published spreadsheet is missing expected tab(s): {', '.join(missing)}",
@@ -431,10 +640,10 @@ def load_published_sheet(sheet_url: str, *, campaign_id: str = "") -> SheetData:
         csv_url = f"{pub_base_url}?gid={gid}&single=true&output=csv"
         return parse_csv_rows(fetch_text(csv_url))
 
-    campaign = parse_campaign(fetch_tab("Campaign"), campaign_id=campaign_id)
-    contacts = parse_contacts(fetch_tab("Contacts"))
-    settings = parse_settings(fetch_tab("Settings"))
-    senders = parse_senders(fetch_tab("Senders")) if "Senders" in tabs else []
+    campaign = parse_campaign(fetch_tab(resolved_required["Campaign"] or "Campaign"), campaign_id=campaign_id)
+    contacts = parse_contacts(fetch_tab(resolved_required["Contacts"] or "Contacts"))
+    settings = parse_settings(fetch_tab(resolved_required["Settings"] or "Settings"))
+    senders = _extract_senders(tabs, fetch_tab)
 
     return SheetData(
         sheet_url=pubhtml_url,

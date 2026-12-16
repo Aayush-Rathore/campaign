@@ -14,6 +14,7 @@ from dagflows.failure import EXECUTION, Fail
 from dagflows.runtime import Ctx
 import redis
 
+from env_loader import load_env, parse_env_text
 from sheets import (
     CampaignConfig,
     CampaignSettings,
@@ -110,6 +111,42 @@ class SheetsTests(unittest.TestCase):
         self.assertEqual(contacts, [])
         settings = parse_settings([{"Setting": "Batch Size", "Value": "10"}])
         self.assertEqual(settings.batch_size, 10)
+
+
+class EnvLoaderTests(unittest.TestCase):
+    def test_parse_env_text_handles_quotes_exports_comments_and_urls(self) -> None:
+        raw = """
+        # leading comment
+        SHEET_URL=https://docs.google.com/spreadsheets/d/e/ABC/pubhtml?gid=0#top # trailing comment
+        export SMTP_PASSWORD="abcd efgh ijkl mnop" # gmail app pw
+        SINGLE_QUOTED='val # not comment'
+        EMPTY_KEY=
+        INVALID-KEY=ignored
+        """
+        parsed = parse_env_text(raw)
+        self.assertEqual(
+            parsed["SHEET_URL"],
+            "https://docs.google.com/spreadsheets/d/e/ABC/pubhtml?gid=0#top",
+        )
+        self.assertEqual(parsed["SMTP_PASSWORD"], "abcd efgh ijkl mnop")
+        self.assertEqual(parsed["SINGLE_QUOTED"], "val # not comment")
+        self.assertEqual(parsed["EMPTY_KEY"], "")
+        self.assertNotIn("INVALID-KEY", parsed)
+
+    def test_load_env_respects_existing_env_unless_override(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env_path = Path(tmp) / ".env"
+            env_path.write_text(
+                "SHEET_URL=https://example.com/pubhtml\nREDIS_URL=redis://localhost:6379/1\n",
+                encoding="utf-8",
+            )
+            with patch.dict(os.environ, {"SHEET_URL": "https://override.example/pubhtml"}, clear=True):
+                load_env(env_path)
+                self.assertEqual(os.environ["SHEET_URL"], "https://override.example/pubhtml")
+                self.assertEqual(os.environ["REDIS_URL"], "redis://localhost:6379/1")
+
+                load_env(env_path, override=True)
+                self.assertEqual(os.environ["SHEET_URL"], "https://example.com/pubhtml")
 
 
 class StoreTests(unittest.TestCase):
