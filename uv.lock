@@ -1,0 +1,47 @@
+version = 1
+revision = 3
+requires-python = ">=3.12"
+
+[[package]]
+name = "campaign"
+version = "0.1.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "dagflows" },
+    { name = "dnspython" },
+    { name = "redis" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dagflows", specifier = ">=0.7.2" },
+    { name = "dnspython", specifier = ">=2.9.2" },
+    { name = "redis", specifier = ">=8.2.1" },
+]
+
+[[package]]
+name = "dagflows"
+version = "0.7.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/41/ff/24eb599147b70c7cde0da0545cb2afa8f0e539be24f710f5e73847c05096/dagflows-0.7.2.tar.gz", hash = "sha256:eb09bc788f3b6b205a7c23a9b63816203811a3e9592419ad0af768281d9ddd30", size = 100456, upload-time = "2026-11-29T18:29:24.717Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/37/5d/9e8ac76d243cd4bee4d6dbef1997f80dce994a7afc04960b06747b6cf596/dagflows-0.7.2-py3-none-any.whl", hash = "sha256:b07fbb557301fd0b1aaed79f0a6cbf8c156e5760468fbf057d84b9279daf8511", size = 64965, upload-time = "2026-11-29T18:29:23.613Z" },
+]
+
+[[package]]
+name = "dnspython"
+version = "2.9.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/76/49/900383b471c645a3c397f47b3211d1fcecb3a540c98f683494cdf86b33de/dnspython-2.9.2.tar.gz", hash = "sha256:8d4d39a513e649d634004ce4d39ade2352efcea472a0247535a5c2d18a9d7ba9", size = 455484, upload-time = "2026-11-03T23:56:53.601Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1e/0c/5346358b3a20275d256978c35203ddc2c8617f78c1b23795b79ba22ced6d/dnspython-2.9.2-py3-none-any.whl", hash = "sha256:af15f7d385a6ae2fb35a796fde2138004c8c42c7389090e2addc83e3b3340fd8", size = 360455, upload-time = "2026-11-03T23:56:52.088Z" },
+]
+
+[[package]]
+name = "redis"
+version = "8.2.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/82/98/b959e0b1c336b3057d1e7b647dc4a11915be1b52314ee00ca85bde731f33/redis-8.2.1.tar.gz", hash = "sha256:5006c60d5f9d2e907cd8e6c6c86353cac4e98373a3325f12bbfca8d160c5f9c7", size = 5927942, upload-time = "2026-12-14T14:36:38.114Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e4/ac/32e3a507056214c5432fd1912784d1ba69330b0eef434873531c5b467994/redis-8.2.1-py3-none-any.whl", hash = "sha256:950fa56fe0e16d12f82ab793875f7516dcb3d0d42151accbdfed5a8775c971b1", size = 752147, upload-time = "2026-12-14T14:36:36.881Z" },
+]

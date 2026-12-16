@@ -1,0 +1,11 @@
+[project]
+name = "campaign"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "dagflows>=0.7.2",
+    "dnspython>=2.9.2",
+    "redis>=8.2.1",
+]

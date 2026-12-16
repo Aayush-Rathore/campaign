@@ -1,0 +1,1944 @@
+{
+  "v": 1,
+  "runtime": {
+    "language": "python"
+  },
+  "workflow": {
+    "name": "mail-campaign"
+  },
+  "triggers": [
+    {
+      "key": "email_requested",
+      "schema": {
+        "type": "object",
+        "title": "EmailRequest",
+        "properties": {
+          "to": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "from_addr": {
+            "type": "string"
+          },
+          "reply_to": {
+            "type": "string"
+          },
+          "html": {
+            "type": "string"
+          },
+          "dry_run": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "unsubscribe_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "to",
+          "subject"
+        ]
+      }
+    },
+    {
+      "key": "campaign_triggered",
+      "schema": {
+        "type": "object",
+        "title": "CampaignRunRequest",
+        "properties": {
+          "sheet_url": {
+            "type": "string"
+          },
+          "campaign_id": {
+            "type": "string"
+          },
+          "dry_run": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "from_addr": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "key": "send_email",
+      "entrypoint": "workflow:send_email",
+      "triggered_by": [
+        "email_requested"
+      ],
+      "retry": {
+        "max_attempts": 1
+      },
+      "execution": {
+        "timeout_ms": 30000
+      },
+      "io": {
+        "inputs": {
+          "email_requested": {
+            "shape": "value",
+            "schema": {
+              "type": "object",
+              "title": "EmailRequest",
+              "properties": {
+                "to": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string"
+                },
+                "from_addr": {
+                  "type": "string"
+                },
+                "reply_to": {
+                  "type": "string"
+                },
+                "html": {
+                  "type": "string"
+                },
+                "dry_run": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "unsubscribe_url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "to",
+                "subject"
+              ]
+            }
+          }
+        },
+        "output": {
+          "shape": "value",
+          "content_type": "application/json",
+          "schema": {
+            "type": "object",
+            "title": "SendEmailResult",
+            "properties": {
+              "status": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              },
+              "subject": {
+                "type": "string"
+              },
+              "from_addr": {
+                "type": "string"
+              },
+              "message_id": {
+                "type": "string"
+              },
+              "sent_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "sender_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "to",
+              "subject",
+              "from_addr",
+              "message_id",
+              "sent_at"
+            ]
+          }
+        }
+      },
+      "env": [
+        "SMTP_HOST",
+        "SMTP_PORT",
+        "SMTP_USER",
+        "SMTP_PASSWORD",
+        "SMTP_FROM",
+        "SMTP_USE_TLS"
+      ]
+    },
+    {
+      "key": "load_sheet",
+      "entrypoint": "workflow:load_sheet",
+      "triggered_by": [
+        "campaign_triggered"
+      ],
+      "retry": {
+        "max_attempts": 3,
+        "initial_backoff_ms": 2000,
+        "max_backoff_ms": 15000
+      },
+      "execution": {
+        "timeout_ms": 30000
+      },
+      "io": {
+        "inputs": {
+          "campaign_triggered": {
+            "shape": "value",
+            "schema": {
+              "type": "object",
+              "title": "CampaignRunRequest",
+              "properties": {
+                "sheet_url": {
+                  "type": "string"
+                },
+                "campaign_id": {
+                  "type": "string"
+                },
+                "dry_run": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "from_addr": {
+                  "type": "string"
+                },
+                "limit": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            }
+          }
+        },
+        "output": {
+          "shape": "value",
+          "content_type": "application/json",
+          "schema": {
+            "type": "object",
+            "title": "LoadedSheetOutput",
+            "properties": {
+              "request": {
+                "type": "object",
+                "title": "CampaignRunRequest",
+                "properties": {
+                  "sheet_url": {
+                    "type": "string"
+                  },
+                  "campaign_id": {
+                    "type": "string"
+                  },
+                  "dry_run": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "from_addr": {
+                    "type": "string"
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                }
+              },
+              "sheet": {
+                "type": "object",
+                "title": "SheetData",
+                "properties": {
+                  "sheet_url": {
+                    "type": "string"
+                  },
+                  "campaign": {
+                    "type": "object",
+                    "title": "CampaignConfig",
+                    "properties": {
+                      "campaign_id": {
+                        "type": "string"
+                      },
+                      "campaign_name": {
+                        "type": "string"
+                      },
+                      "subject": {
+                        "type": "string"
+                      },
+                      "html_body": {
+                        "type": "string"
+                      },
+                      "text_body": {
+                        "type": "string"
+                      },
+                      "sender_name": {
+                        "type": "string"
+                      },
+                      "reply_to": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "campaign_id",
+                      "campaign_name",
+                      "subject",
+                      "html_body",
+                      "text_body",
+                      "sender_name",
+                      "reply_to"
+                    ]
+                  },
+                  "contacts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "title": "ContactRow",
+                      "properties": {
+                        "row_number": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "serial_no": {
+                          "type": "string"
+                        },
+                        "full_name": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "already_sent": {
+                          "type": "boolean"
+                        },
+                        "remark": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "row_number",
+                        "serial_no",
+                        "full_name",
+                        "email",
+                        "already_sent"
+                      ]
+                    }
+                  },
+                  "settings": {
+                    "type": "object",
+                    "title": "CampaignSettings",
+                    "properties": {
+                      "batch_size": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "sub_batch_size": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "batch_pause_secs": {
+                        "type": "number",
+                        "format": "double"
+                      },
+                      "max_retries": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "retry_delay_secs": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "max_retry_delay_secs": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "delay_between_emails_secs": {
+                        "type": "number",
+                        "format": "double"
+                      },
+                      "rate_limit_per_min": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "skip_already_sent": {
+                        "type": "boolean"
+                      },
+                      "validate_email": {
+                        "type": "boolean"
+                      },
+                      "validate_mx": {
+                        "type": "boolean"
+                      },
+                      "max_bounce_rate_pct": {
+                        "type": "number",
+                        "format": "double"
+                      },
+                      "bounce_min_samples": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "rotation_strategy": {
+                        "type": "string"
+                      },
+                      "unsubscribe_url": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "senders": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "title": "SheetSenderRow",
+                      "properties": {
+                        "sender_id": {
+                          "type": "string"
+                        },
+                        "host": {
+                          "type": "string"
+                        },
+                        "port": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "username": {
+                          "type": "string"
+                        },
+                        "password_env": {
+                          "type": "string"
+                        },
+                        "from_addr": {
+                          "type": "string"
+                        },
+                        "sender_name": {
+                          "type": "string"
+                        },
+                        "reply_to": {
+                          "type": "string"
+                        },
+                        "use_tls": {
+                          "type": "boolean"
+                        },
+                        "daily_limit": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "per_minute_limit": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "sender_id"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "sheet_url",
+                  "campaign",
+                  "contacts",
+                  "settings"
+                ]
+              }
+            },
+            "required": [
+              "request",
+              "sheet"
+            ]
+          }
+        }
+      },
+      "env": [
+        "SHEET_URL"
+      ]
+    },
+    {
+      "key": "prepare_batch",
+      "entrypoint": "workflow:prepare_batch",
+      "depends": [
+        "load_sheet"
+      ],
+      "retry": {
+        "max_attempts": 2,
+        "initial_backoff_ms": 1000,
+        "max_backoff_ms": 10000
+      },
+      "execution": {
+        "timeout_ms": 30000
+      },
+      "io": {
+        "inputs": {
+          "load_sheet": {
+            "shape": "value",
+            "schema": {
+              "type": "object",
+              "title": "LoadedSheetOutput",
+              "properties": {
+                "request": {
+                  "type": "object",
+                  "title": "CampaignRunRequest",
+                  "properties": {
+                    "sheet_url": {
+                      "type": "string"
+                    },
+                    "campaign_id": {
+                      "type": "string"
+                    },
+                    "dry_run": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "from_addr": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  }
+                },
+                "sheet": {
+                  "type": "object",
+                  "title": "SheetData",
+                  "properties": {
+                    "sheet_url": {
+                      "type": "string"
+                    },
+                    "campaign": {
+                      "type": "object",
+                      "title": "CampaignConfig",
+                      "properties": {
+                        "campaign_id": {
+                          "type": "string"
+                        },
+                        "campaign_name": {
+                          "type": "string"
+                        },
+                        "subject": {
+                          "type": "string"
+                        },
+                        "html_body": {
+                          "type": "string"
+                        },
+                        "text_body": {
+                          "type": "string"
+                        },
+                        "sender_name": {
+                          "type": "string"
+                        },
+                        "reply_to": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "campaign_id",
+                        "campaign_name",
+                        "subject",
+                        "html_body",
+                        "text_body",
+                        "sender_name",
+                        "reply_to"
+                      ]
+                    },
+                    "contacts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "title": "ContactRow",
+                        "properties": {
+                          "row_number": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "serial_no": {
+                            "type": "string"
+                          },
+                          "full_name": {
+                            "type": "string"
+                          },
+                          "email": {
+                            "type": "string"
+                          },
+                          "already_sent": {
+                            "type": "boolean"
+                          },
+                          "remark": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "row_number",
+                          "serial_no",
+                          "full_name",
+                          "email",
+                          "already_sent"
+                        ]
+                      }
+                    },
+                    "settings": {
+                      "type": "object",
+                      "title": "CampaignSettings",
+                      "properties": {
+                        "batch_size": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "sub_batch_size": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "batch_pause_secs": {
+                          "type": "number",
+                          "format": "double"
+                        },
+                        "max_retries": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "retry_delay_secs": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "max_retry_delay_secs": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "delay_between_emails_secs": {
+                          "type": "number",
+                          "format": "double"
+                        },
+                        "rate_limit_per_min": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "skip_already_sent": {
+                          "type": "boolean"
+                        },
+                        "validate_email": {
+                          "type": "boolean"
+                        },
+                        "validate_mx": {
+                          "type": "boolean"
+                        },
+                        "max_bounce_rate_pct": {
+                          "type": "number",
+                          "format": "double"
+                        },
+                        "bounce_min_samples": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "rotation_strategy": {
+                          "type": "string"
+                        },
+                        "unsubscribe_url": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "senders": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "title": "SheetSenderRow",
+                        "properties": {
+                          "sender_id": {
+                            "type": "string"
+                          },
+                          "host": {
+                            "type": "string"
+                          },
+                          "port": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "username": {
+                            "type": "string"
+                          },
+                          "password_env": {
+                            "type": "string"
+                          },
+                          "from_addr": {
+                            "type": "string"
+                          },
+                          "sender_name": {
+                            "type": "string"
+                          },
+                          "reply_to": {
+                            "type": "string"
+                          },
+                          "use_tls": {
+                            "type": "boolean"
+                          },
+                          "daily_limit": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "per_minute_limit": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "sender_id"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "sheet_url",
+                    "campaign",
+                    "contacts",
+                    "settings"
+                  ]
+                }
+              },
+              "required": [
+                "request",
+                "sheet"
+              ]
+            }
+          }
+        },
+        "output": {
+          "shape": "value",
+          "content_type": "application/json",
+          "schema": {
+            "type": "object",
+            "title": "PreparedBatch",
+            "properties": {
+              "campaign": {
+                "type": "object",
+                "title": "CampaignConfig",
+                "properties": {
+                  "campaign_id": {
+                    "type": "string"
+                  },
+                  "campaign_name": {
+                    "type": "string"
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
+                  "html_body": {
+                    "type": "string"
+                  },
+                  "text_body": {
+                    "type": "string"
+                  },
+                  "sender_name": {
+                    "type": "string"
+                  },
+                  "reply_to": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "campaign_id",
+                  "campaign_name",
+                  "subject",
+                  "html_body",
+                  "text_body",
+                  "sender_name",
+                  "reply_to"
+                ]
+              },
+              "settings": {
+                "type": "object",
+                "title": "CampaignSettings",
+                "properties": {
+                  "batch_size": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "sub_batch_size": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "batch_pause_secs": {
+                    "type": "number",
+                    "format": "double"
+                  },
+                  "max_retries": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "retry_delay_secs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "max_retry_delay_secs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "delay_between_emails_secs": {
+                    "type": "number",
+                    "format": "double"
+                  },
+                  "rate_limit_per_min": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "skip_already_sent": {
+                    "type": "boolean"
+                  },
+                  "validate_email": {
+                    "type": "boolean"
+                  },
+                  "validate_mx": {
+                    "type": "boolean"
+                  },
+                  "max_bounce_rate_pct": {
+                    "type": "number",
+                    "format": "double"
+                  },
+                  "bounce_min_samples": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "rotation_strategy": {
+                    "type": "string"
+                  },
+                  "unsubscribe_url": {
+                    "type": "string"
+                  }
+                }
+              },
+              "dry_run": {
+                "type": "boolean"
+              },
+              "store_backend": {
+                "type": "string"
+              },
+              "total_contacts": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "remaining_eligible": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "sub_batch_size": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "explicit_from": {
+                "type": "string"
+              },
+              "sheet_senders": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "title": "SheetSenderRow",
+                  "properties": {
+                    "sender_id": {
+                      "type": "string"
+                    },
+                    "host": {
+                      "type": "string"
+                    },
+                    "port": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "username": {
+                      "type": "string"
+                    },
+                    "password_env": {
+                      "type": "string"
+                    },
+                    "from_addr": {
+                      "type": "string"
+                    },
+                    "sender_name": {
+                      "type": "string"
+                    },
+                    "reply_to": {
+                      "type": "string"
+                    },
+                    "use_tls": {
+                      "type": "boolean"
+                    },
+                    "daily_limit": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "per_minute_limit": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "sender_id"
+                  ]
+                }
+              },
+              "batch": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "title": "PreparedRecipient",
+                  "properties": {
+                    "recipient_id": {
+                      "type": "string"
+                    },
+                    "serial_no": {
+                      "type": "string"
+                    },
+                    "full_name": {
+                      "type": "string"
+                    },
+                    "to": {
+                      "type": "string"
+                    },
+                    "subject": {
+                      "type": "string"
+                    },
+                    "text_body": {
+                      "type": "string"
+                    },
+                    "html_body": {
+                      "type": "string"
+                    },
+                    "reply_to": {
+                      "type": "string"
+                    },
+                    "from_addr": {
+                      "type": "string"
+                    },
+                    "unsubscribe_url": {
+                      "type": "string"
+                    },
+                    "attempt": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "sub_batch_index": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "recipient_id",
+                    "serial_no",
+                    "full_name",
+                    "to",
+                    "subject",
+                    "text_body",
+                    "html_body",
+                    "reply_to"
+                  ]
+                }
+              },
+              "skipped": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "title": "SkippedContact",
+                  "properties": {
+                    "recipient_id": {
+                      "type": "string"
+                    },
+                    "serial_no": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "recipient_id",
+                    "serial_no",
+                    "email",
+                    "reason"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "campaign",
+              "settings",
+              "dry_run",
+              "store_backend",
+              "total_contacts",
+              "remaining_eligible",
+              "sub_batch_size"
+            ]
+          }
+        }
+      },
+      "env": [
+        "REDIS_URL",
+        "CAMPAIGN_STATE_FILE",
+        "SMTP_HOST",
+        "SMTP_FROM",
+        "SMTP_USER",
+        "SMTP_SENDERS_JSON",
+        "UNSUBSCRIBE_URL",
+        "SMTP_HOST_1",
+        "SMTP_HOST_2",
+        "SMTP_HOST_3",
+        "SMTP_HOST_4",
+        "SMTP_HOST_5",
+        "SMTP_USER_1",
+        "SMTP_USER_2",
+        "SMTP_USER_3",
+        "SMTP_USER_4",
+        "SMTP_USER_5",
+        "SMTP_FROM_1",
+        "SMTP_FROM_2",
+        "SMTP_FROM_3",
+        "SMTP_FROM_4",
+        "SMTP_FROM_5"
+      ]
+    },
+    {
+      "key": "send_batch",
+      "entrypoint": "workflow:send_batch",
+      "depends": [
+        "prepare_batch"
+      ],
+      "retry": {
+        "max_attempts": 1
+      },
+      "execution": {
+        "timeout_ms": 900000
+      },
+      "io": {
+        "inputs": {
+          "prepare_batch": {
+            "shape": "value",
+            "schema": {
+              "type": "object",
+              "title": "PreparedBatch",
+              "properties": {
+                "campaign": {
+                  "type": "object",
+                  "title": "CampaignConfig",
+                  "properties": {
+                    "campaign_id": {
+                      "type": "string"
+                    },
+                    "campaign_name": {
+                      "type": "string"
+                    },
+                    "subject": {
+                      "type": "string"
+                    },
+                    "html_body": {
+                      "type": "string"
+                    },
+                    "text_body": {
+                      "type": "string"
+                    },
+                    "sender_name": {
+                      "type": "string"
+                    },
+                    "reply_to": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "campaign_id",
+                    "campaign_name",
+                    "subject",
+                    "html_body",
+                    "text_body",
+                    "sender_name",
+                    "reply_to"
+                  ]
+                },
+                "settings": {
+                  "type": "object",
+                  "title": "CampaignSettings",
+                  "properties": {
+                    "batch_size": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "sub_batch_size": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "batch_pause_secs": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "max_retries": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "retry_delay_secs": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "max_retry_delay_secs": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "delay_between_emails_secs": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "rate_limit_per_min": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "skip_already_sent": {
+                      "type": "boolean"
+                    },
+                    "validate_email": {
+                      "type": "boolean"
+                    },
+                    "validate_mx": {
+                      "type": "boolean"
+                    },
+                    "max_bounce_rate_pct": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "bounce_min_samples": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "rotation_strategy": {
+                      "type": "string"
+                    },
+                    "unsubscribe_url": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "dry_run": {
+                  "type": "boolean"
+                },
+                "store_backend": {
+                  "type": "string"
+                },
+                "total_contacts": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "remaining_eligible": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "sub_batch_size": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "explicit_from": {
+                  "type": "string"
+                },
+                "sheet_senders": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "title": "SheetSenderRow",
+                    "properties": {
+                      "sender_id": {
+                        "type": "string"
+                      },
+                      "host": {
+                        "type": "string"
+                      },
+                      "port": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "username": {
+                        "type": "string"
+                      },
+                      "password_env": {
+                        "type": "string"
+                      },
+                      "from_addr": {
+                        "type": "string"
+                      },
+                      "sender_name": {
+                        "type": "string"
+                      },
+                      "reply_to": {
+                        "type": "string"
+                      },
+                      "use_tls": {
+                        "type": "boolean"
+                      },
+                      "daily_limit": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "per_minute_limit": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "enabled": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "sender_id"
+                    ]
+                  }
+                },
+                "batch": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "title": "PreparedRecipient",
+                    "properties": {
+                      "recipient_id": {
+                        "type": "string"
+                      },
+                      "serial_no": {
+                        "type": "string"
+                      },
+                      "full_name": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      },
+                      "subject": {
+                        "type": "string"
+                      },
+                      "text_body": {
+                        "type": "string"
+                      },
+                      "html_body": {
+                        "type": "string"
+                      },
+                      "reply_to": {
+                        "type": "string"
+                      },
+                      "from_addr": {
+                        "type": "string"
+                      },
+                      "unsubscribe_url": {
+                        "type": "string"
+                      },
+                      "attempt": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "sub_batch_index": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "recipient_id",
+                      "serial_no",
+                      "full_name",
+                      "to",
+                      "subject",
+                      "text_body",
+                      "html_body",
+                      "reply_to"
+                    ]
+                  }
+                },
+                "skipped": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "title": "SkippedContact",
+                    "properties": {
+                      "recipient_id": {
+                        "type": "string"
+                      },
+                      "serial_no": {
+                        "type": "string"
+                      },
+                      "email": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "recipient_id",
+                      "serial_no",
+                      "email",
+                      "reason"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "campaign",
+                "settings",
+                "dry_run",
+                "store_backend",
+                "total_contacts",
+                "remaining_eligible",
+                "sub_batch_size"
+              ]
+            }
+          }
+        },
+        "output": {
+          "shape": "value",
+          "content_type": "application/json",
+          "schema": {
+            "type": "object",
+            "title": "SendBatchOutput",
+            "properties": {
+              "campaign_id": {
+                "type": "string"
+              },
+              "campaign_name": {
+                "type": "string"
+              },
+              "dry_run": {
+                "type": "boolean"
+              },
+              "store_backend": {
+                "type": "string"
+              },
+              "total_contacts": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "remaining_eligible": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "sub_batch_size": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "sub_batches_executed": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "attempted": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "sent_count": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "dry_run_count": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "failed_count": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "hard_bounces": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "soft_bounces": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "bounce_rate_pct": {
+                "type": "number",
+                "format": "double"
+              },
+              "circuit_breaker_tripped": {
+                "type": "boolean"
+              },
+              "circuit_breaker_reason": {
+                "type": "string"
+              },
+              "skipped_count": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "sender_usage": {
+                "type": "object"
+              },
+              "deliveries": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "title": "RecipientDelivery",
+                  "properties": {
+                    "recipient_id": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "attempt": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "sender_id": {
+                      "type": "string"
+                    },
+                    "from_addr": {
+                      "type": "string"
+                    },
+                    "sub_batch_index": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "message_id": {
+                      "type": "string"
+                    },
+                    "bounce_type": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "permanent": {
+                      "type": "boolean"
+                    },
+                    "next_retry_at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "recipient_id",
+                    "email",
+                    "status",
+                    "attempt"
+                  ]
+                }
+              },
+              "skipped": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "title": "SkippedContact",
+                  "properties": {
+                    "recipient_id": {
+                      "type": "string"
+                    },
+                    "serial_no": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "recipient_id",
+                    "serial_no",
+                    "email",
+                    "reason"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "campaign_id",
+              "campaign_name",
+              "dry_run",
+              "store_backend",
+              "total_contacts",
+              "remaining_eligible",
+              "sub_batch_size",
+              "sub_batches_executed",
+              "attempted",
+              "sent_count",
+              "dry_run_count",
+              "failed_count",
+              "hard_bounces",
+              "soft_bounces",
+              "bounce_rate_pct",
+              "circuit_breaker_tripped",
+              "circuit_breaker_reason",
+              "skipped_count"
+            ]
+          }
+        }
+      },
+      "env": [
+        "SMTP_HOST",
+        "SMTP_PORT",
+        "SMTP_USER",
+        "SMTP_PASSWORD",
+        "SMTP_FROM",
+        "SMTP_USE_TLS",
+        "SMTP_SENDERS_JSON",
+        "UNSUBSCRIBE_URL",
+        "REDIS_URL",
+        "CAMPAIGN_STATE_FILE",
+        "SMTP_HOST_1",
+        "SMTP_HOST_2",
+        "SMTP_HOST_3",
+        "SMTP_HOST_4",
+        "SMTP_HOST_5",
+        "SMTP_PORT_1",
+        "SMTP_PORT_2",
+        "SMTP_PORT_3",
+        "SMTP_PORT_4",
+        "SMTP_PORT_5",
+        "SMTP_USER_1",
+        "SMTP_USER_2",
+        "SMTP_USER_3",
+        "SMTP_USER_4",
+        "SMTP_USER_5",
+        "SMTP_PASSWORD_1",
+        "SMTP_PASSWORD_2",
+        "SMTP_PASSWORD_3",
+        "SMTP_PASSWORD_4",
+        "SMTP_PASSWORD_5",
+        "SMTP_FROM_1",
+        "SMTP_FROM_2",
+        "SMTP_FROM_3",
+        "SMTP_FROM_4",
+        "SMTP_FROM_5",
+        "SMTP_USE_TLS_1",
+        "SMTP_USE_TLS_2",
+        "SMTP_USE_TLS_3",
+        "SMTP_USE_TLS_4",
+        "SMTP_USE_TLS_5"
+      ]
+    },
+    {
+      "key": "campaign_status",
+      "entrypoint": "workflow:campaign_status",
+      "depends": [
+        "send_batch"
+      ],
+      "retry": {
+        "max_attempts": 2,
+        "initial_backoff_ms": 1000,
+        "max_backoff_ms": 5000
+      },
+      "execution": {
+        "timeout_ms": 30000
+      },
+      "io": {
+        "inputs": {
+          "send_batch": {
+            "shape": "value",
+            "schema": {
+              "type": "object",
+              "title": "SendBatchOutput",
+              "properties": {
+                "campaign_id": {
+                  "type": "string"
+                },
+                "campaign_name": {
+                  "type": "string"
+                },
+                "dry_run": {
+                  "type": "boolean"
+                },
+                "store_backend": {
+                  "type": "string"
+                },
+                "total_contacts": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "remaining_eligible": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "sub_batch_size": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "sub_batches_executed": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "attempted": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "sent_count": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "dry_run_count": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "failed_count": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "hard_bounces": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "soft_bounces": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "bounce_rate_pct": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "circuit_breaker_tripped": {
+                  "type": "boolean"
+                },
+                "circuit_breaker_reason": {
+                  "type": "string"
+                },
+                "skipped_count": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "sender_usage": {
+                  "type": "object"
+                },
+                "deliveries": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "title": "RecipientDelivery",
+                    "properties": {
+                      "recipient_id": {
+                        "type": "string"
+                      },
+                      "email": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string"
+                      },
+                      "attempt": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "sender_id": {
+                        "type": "string"
+                      },
+                      "from_addr": {
+                        "type": "string"
+                      },
+                      "sub_batch_index": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "message_id": {
+                        "type": "string"
+                      },
+                      "bounce_type": {
+                        "type": "string"
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "code": {
+                        "type": "string"
+                      },
+                      "permanent": {
+                        "type": "boolean"
+                      },
+                      "next_retry_at": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "recipient_id",
+                      "email",
+                      "status",
+                      "attempt"
+                    ]
+                  }
+                },
+                "skipped": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "title": "SkippedContact",
+                    "properties": {
+                      "recipient_id": {
+                        "type": "string"
+                      },
+                      "serial_no": {
+                        "type": "string"
+                      },
+                      "email": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "recipient_id",
+                      "serial_no",
+                      "email",
+                      "reason"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "campaign_id",
+                "campaign_name",
+                "dry_run",
+                "store_backend",
+                "total_contacts",
+                "remaining_eligible",
+                "sub_batch_size",
+                "sub_batches_executed",
+                "attempted",
+                "sent_count",
+                "dry_run_count",
+                "failed_count",
+                "hard_bounces",
+                "soft_bounces",
+                "bounce_rate_pct",
+                "circuit_breaker_tripped",
+                "circuit_breaker_reason",
+                "skipped_count"
+              ]
+            }
+          }
+        },
+        "output": {
+          "shape": "value",
+          "content_type": "application/json",
+          "schema": {
+            "type": "object",
+            "title": "CampaignStatusReport",
+            "properties": {
+              "campaign_id": {
+                "type": "string"
+              },
+              "campaign_name": {
+                "type": "string"
+              },
+              "store_backend": {
+                "type": "string"
+              },
+              "dry_run": {
+                "type": "boolean"
+              },
+              "total_contacts": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "sub_batch_size": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "sub_batches_executed": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "batch_attempted": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "batch_sent": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "batch_dry_run": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "batch_failed": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "batch_skipped": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "hard_bounces": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "soft_bounces": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "bounce_rate_pct": {
+                "type": "number",
+                "format": "double"
+              },
+              "circuit_breaker_tripped": {
+                "type": "boolean"
+              },
+              "circuit_breaker_reason": {
+                "type": "string"
+              },
+              "cumulative_sent": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "cumulative_failed": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "suppressed_total": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "remaining_eligible": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "sender_usage": {
+                "type": "object"
+              },
+              "deliveries": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "title": "RecipientDelivery",
+                  "properties": {
+                    "recipient_id": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "attempt": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "sender_id": {
+                      "type": "string"
+                    },
+                    "from_addr": {
+                      "type": "string"
+                    },
+                    "sub_batch_index": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "message_id": {
+                      "type": "string"
+                    },
+                    "bounce_type": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "permanent": {
+                      "type": "boolean"
+                    },
+                    "next_retry_at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "recipient_id",
+                    "email",
+                    "status",
+                    "attempt"
+                  ]
+                }
+              },
+              "skipped": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "title": "SkippedContact",
+                  "properties": {
+                    "recipient_id": {
+                      "type": "string"
+                    },
+                    "serial_no": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "recipient_id",
+                    "serial_no",
+                    "email",
+                    "reason"
+                  ]
+                }
+              },
+              "failed_records": {
+                "type": "object"
+              },
+              "generated_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "campaign_id",
+              "campaign_name",
+              "store_backend",
+              "dry_run",
+              "total_contacts",
+              "sub_batch_size",
+              "sub_batches_executed",
+              "batch_attempted",
+              "batch_sent",
+              "batch_dry_run",
+              "batch_failed",
+              "batch_skipped",
+              "hard_bounces",
+              "soft_bounces",
+              "bounce_rate_pct",
+              "circuit_breaker_tripped",
+              "circuit_breaker_reason",
+              "cumulative_sent",
+              "cumulative_failed",
+              "suppressed_total",
+              "remaining_eligible"
+            ]
+          }
+        }
+      },
+      "env": [
+        "REDIS_URL",
+        "CAMPAIGN_STATE_FILE"
+      ]
+    }
+  ]
+}
